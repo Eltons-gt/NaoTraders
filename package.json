@@ -1,7 +1,7 @@
 {
-  "name": "derivexx",
+  "name": "naotraders",
   "version": "1.0.0",
-  "description": "Derivexx",
+  "description": "Nao Traders",
   "scripts": {
     "build": "node scripts/configure-deriv-oauth.js && node scripts/configure-deriv-referral.js",
     "predev": "node scripts/configure-deriv-referral.js",

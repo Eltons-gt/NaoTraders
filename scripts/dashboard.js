@@ -13,7 +13,6 @@
         'ROT90099577',
         'ROT92069282',
         'ROT92069641',
-        'ROT93055254',
         'CR3441449',
         'CR7865817'
     ]);
@@ -27,12 +26,10 @@
     const messageListenerWrappers = new WeakMap();
     const proposals = new Map();
     const paperContracts = new Map();
-    const paperSessions = new Map();
     let lastAuthenticatedLoginId = '';
     const lastPaperMessages = new Map();
     let nextPaperProposalId = Date.now();
     let nextPaperContractId = Date.now() * 100;
-    let nextPaperSessionId = 0;
 
     function rawId(loginid) {
         return String(loginid || '').trim().toUpperCase();
@@ -59,61 +56,6 @@
         } catch (error) {
             return lastAuthenticatedLoginId;
         }
-    }
-
-    function activePaperAccountId() {
-        const id = activeLoginId();
-        return isPaperAccount(id) ? id : null;
-    }
-
-    function beginPaperSession(loginid) {
-        const id = normalizedId(loginid);
-        if (!isPaperAccount(id)) throw new Error('This account is not configured for paper trading.');
-        const token = 'paper-session-' + Date.now().toString(36) + '-' + (++nextPaperSessionId);
-        paperSessions.set(token, {
-            loginid: id,
-            pending: new Set(),
-            trades: 0,
-            won: 0,
-            lost: 0,
-            profit: 0
-        });
-        return token;
-    }
-
-    function trackPaperSessionTrade(loginid, trade) {
-        const id = normalizedId(loginid);
-        paperSessions.forEach(session => {
-            if (session.loginid === id) session.pending.add(trade.id);
-        });
-    }
-
-    function recordPaperSessionSettlement(loginid, trade, mustBePending) {
-        const id = normalizedId(loginid);
-        paperSessions.forEach(session => {
-            if (session.loginid !== id) return;
-            if (mustBePending && !session.pending.delete(trade.id)) return;
-            if (!mustBePending && session.pending.has(trade.id)) return;
-            if (trade.result !== 'win' && trade.result !== 'loss') return;
-
-            session.trades += 1;
-            if (trade.result === 'win') session.won += 1;
-            else session.lost += 1;
-            session.profit = Number((session.profit + Number(trade.netProfit || 0)).toFixed(2));
-        });
-    }
-
-    function endPaperSession(token) {
-        const session = paperSessions.get(token);
-        if (!session) throw new Error('The paper trading session is unavailable.');
-        paperSessions.delete(token);
-        return {
-            trades: session.trades,
-            won: session.won,
-            lost: session.lost,
-            profit: session.profit,
-            currency: 'USD'
-        };
     }
 
     function readState() {
@@ -217,7 +159,6 @@
         delete trade.potentialPayoutCents;
         delete trade.balanceBeforeCents;
         saveState();
-        recordPaperSessionSettlement(id, trade, true);
         return { ...trade };
     }
 
@@ -262,7 +203,6 @@
             timestamp: new Date(now).toISOString()
         };
         saveTrade(account, trade);
-        trackPaperSessionTrade(id, trade);
         return { ...trade, mode: 'paper', winProbability: WIN_PROBABILITY };
     }
 
@@ -303,7 +243,6 @@
             account.trades.splice(0, account.trades.length - HISTORY_LIMIT);
         }
         saveState();
-        recordPaperSessionSettlement(id, trade, false);
         return { ...trade, mode: 'paper', winProbability: WIN_PROBABILITY };
     }
 
@@ -389,9 +328,6 @@
     root.NaoPaperTrading = Object.freeze({
         mode: 'paper',
         winProbability: WIN_PROBABILITY,
-        activePaperAccountId,
-        beginPaperSession,
-        endPaperSession,
         getBalance,
         isPaperAccount,
         mergeRemoteAccounts,
